@@ -1,0 +1,25 @@
+{
+  "name": "ad-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start -c",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "web": "expo start --web"
+  },
+  "dependencies": {
+    "expo": "~51.0.28",
+    "expo-av": "~14.0.9",
+    "expo-constants": "~16.0.3",
+    "expo-router": "~4.0.17",
+    "expo-status-bar": "~1.12.1",
+    "react": "18.2.0",
+    "react-native": "0.74.5"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.24.5",
+    "typescript": "^5.6.3"
+  }
+}

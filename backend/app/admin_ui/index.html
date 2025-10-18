@@ -1,0 +1,195 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ad Admin</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; margin: 24px; }
+    .row { display: flex; gap: 24px; }
+    .panel { border: 1px solid #ddd; padding: 16px; border-radius: 8px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ddd; padding: 8px; }
+    th { background: #f8f8f8; }
+    img, video { max-width: 240px; max-height: 160px; display: block; }
+    .muted { color: #666; }
+    .danger { color: #b00; }
+    label { display: block; margin-top: 8px; }
+    input[type="text"], input[type="number"], input[type="datetime-local"], select { width: 100%; padding: 6px; }
+    .flex { display: flex; gap: 8px; align-items: center; }
+    .right { text-align: right; }
+    .actions button { margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Ad Admin</h1>
+  <div class="panel">
+    <div class="flex">
+      <label>Admin Token <input id="token" type="text" placeholder="AD_ADMIN_TOKEN" /></label>
+      <button id="refresh">Refresh</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="panel" style="flex:1">
+      <h2>Create / Edit Ad</h2>
+      <form id="adForm">
+        <input type="hidden" name="ad_id" id="ad_id" />
+        <label>Title <input name="title" id="title" type="text" required /></label>
+        <label>Description <input name="description" id="description" type="text" /></label>
+        <label>Duration
+          <select name="duration_seconds" id="duration_seconds">
+            <option value="5">5</option>
+            <option value="10">10</option>
+          </select>
+        </label>
+        <div class="flex">
+          <label class="flex"><input type="checkbox" id="is_active" checked /> Active</label>
+          <label class="flex"><input type="checkbox" id="allow_skip" checked /> Allow Skip</label>
+        </div>
+        <label>Start At <input name="start_at" id="start_at" type="datetime-local" /></label>
+        <label>End At <input name="end_at" id="end_at" type="datetime-local" /></label>
+        <label>Media Type
+          <select id="media_type">
+            <option value="image">Image</option>
+            <option value="video">Video</option>
+          </select>
+        </label>
+        <label>File <input id="file" type="file" accept="image/*,video/*" /></label>
+        <div class="right">
+          <button type="submit">Save</button>
+          <button type="button" id="resetBtn">Reset</button>
+        </div>
+      </form>
+    </div>
+    <div class="panel" style="flex:2">
+      <h2>Ads</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th><th>Preview</th><th>Title</th><th>Type</th><th>Duration</th><th>Active</th><th>Allow Skip</th><th>Start-End</th><th class="right">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="ads"></tbody>
+      </table>
+    </div>
+  </div>
+
+<script>
+const API = location.origin;
+function authHeader() {
+  const token = document.getElementById('token').value.trim();
+  return token ? { 'Authorization': 'Bearer ' + token } : {};
+}
+async function fetchAds() {
+  const res = await fetch(API + '/api/admin/ads', { headers: { ...authHeader() } });
+  if (!res.ok) { alert('Failed to fetch ads'); return; }
+  const data = await res.json();
+  const tbody = document.getElementById('ads');
+  tbody.innerHTML = '';
+  for (const ad of data) {
+    const tr = document.createElement('tr');
+    const media = ad.media_type === 'image'
+      ? `<img src="${ad.media_url}" />`
+      : `<video src="${ad.media_url}" controls></video>`;
+    tr.innerHTML = `
+      <td>${ad.id}</td>
+      <td>${media}</td>
+      <td>${ad.title}</td>
+      <td>${ad.media_type}</td>
+      <td>${ad.duration_seconds}s</td>
+      <td>${ad.is_active ? 'Yes' : 'No'}</td>
+      <td>${ad.allow_skip ? 'Yes' : 'No'}</td>
+      <td><div class="muted">${ad.start_at || ''}</div><div class="muted">${ad.end_at || ''}</div></td>
+      <td class="right actions">
+        <button data-action="edit" data-id="${ad.id}">Edit</button>
+        <button data-action="toggle" data-id="${ad.id}">${ad.is_active ? 'Deactivate' : 'Activate'}</button>
+        <button class="danger" data-action="delete" data-id="${ad.id}">Delete</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+async function loadAd(id) {
+  const res = await fetch(API + '/api/admin/ads/' + id, { headers: { ...authHeader() } });
+  if (!res.ok) return;
+  const ad = await res.json();
+  document.getElementById('ad_id').value = ad.id;
+  document.getElementById('title').value = ad.title;
+  document.getElementById('description').value = ad.description || '';
+  document.getElementById('duration_seconds').value = String(ad.duration_seconds);
+  document.getElementById('is_active').checked = ad.is_active;
+  document.getElementById('allow_skip').checked = ad.allow_skip;
+  document.getElementById('media_type').value = ad.media_type;
+  // start/end left blank; editing time windows via patch below
+}
+
+async function saveAd(ev) {
+  ev.preventDefault();
+  const id = document.getElementById('ad_id').value;
+  const form = new FormData();
+  form.append('title', document.getElementById('title').value);
+  form.append('description', document.getElementById('description').value);
+  form.append('duration_seconds', document.getElementById('duration_seconds').value);
+  form.append('is_active', document.getElementById('is_active').checked);
+  form.append('allow_skip', document.getElementById('allow_skip').checked);
+  if (document.getElementById('start_at').value) form.append('start_at', document.getElementById('start_at').value);
+  if (document.getElementById('end_at').value) form.append('end_at', document.getElementById('end_at').value);
+  form.append('media_type', document.getElementById('media_type').value);
+  const fileInput = document.getElementById('file');
+  if (!id && (!fileInput.files || fileInput.files.length === 0)) { alert('Please choose a file'); return; }
+  if (!id) form.append('file', fileInput.files[0]);
+
+  const headers = { ...authHeader() };
+  const url = API + '/api/admin/ads' + (id ? '/' + id : '');
+  const method = id ? 'PATCH' : 'POST';
+  const res = await fetch(url, { method, headers, body: form });
+  if (!res.ok) { alert('Save failed'); return; }
+  resetForm();
+  fetchAds();
+}
+
+function resetForm() {
+  document.getElementById('adForm').reset();
+  document.getElementById('ad_id').value = '';
+}
+
+async function handleTableClick(ev) {
+  const btn = ev.target.closest('button');
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const action = btn.dataset.action;
+  if (action === 'edit') {
+    loadAd(id);
+  } else if (action === 'toggle') {
+    const headers = { ...authHeader() };
+    const form = new FormData();
+    // Toggle active on server
+    form.append('is_active', 'true');
+    // We need current value; fetch first
+    const adRes = await fetch(API + '/api/admin/ads/' + id, { headers });
+    const ad = await adRes.json();
+    form.set('is_active', (!ad.is_active).toString());
+    const res = await fetch(API + '/api/admin/ads/' + id, { method: 'PATCH', headers, body: form });
+    if (!res.ok) { alert('Toggle failed'); return; }
+    fetchAds();
+  } else if (action === 'delete') {
+    if (!confirm('Delete ad #' + id + '?')) return;
+    const res = await fetch(API + '/api/admin/ads/' + id, { method: 'DELETE', headers: { ...authHeader() } });
+    if (!res.ok) { alert('Delete failed'); return; }
+    fetchAds();
+  }
+}
+
+// wire up
+ document.getElementById('refresh').addEventListener('click', fetchAds);
+ document.getElementById('adForm').addEventListener('submit', saveAd);
+ document.getElementById('resetBtn').addEventListener('click', resetForm);
+ document.getElementById('ads').addEventListener('click', handleTableClick);
+
+// initial
+fetchAds();
+</script>
+</body>
+</html>
